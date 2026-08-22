@@ -1,0 +1,30 @@
+# Environment variables & secret keys
+.env
+*.env
+user_data/
+storage_state.json
+
+# Scratch & temporary test scripts
+scratch/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Scraped exports & data
+exports/*.json
+exports/*.zip
+
+# IDE & System
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

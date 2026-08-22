@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coursera Scraper & Google NotebookLM Studio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Top Header Navigation -->
+    <header class="app-header">
+        <div class="header-brand">
+            <div class="logo-icon">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+            </div>
+            <div>
+                <h1>Coursera <span class="accent-text">NotebookLM</span> Studio</h1>
+                <p class="subtitle">Extract Course Transcripts, Format Sources & Generate AI Study Notes</p>
+            </div>
+        </div>
+
+        <div class="header-actions">
+            <div id="authStatusBadge" class="status-badge status-unauthenticated">
+                <span class="dot"></span> <span id="authStatusText">Not Authenticated</span>
+            </div>
+            <button id="authModalBtn" class="btn btn-secondary btn-sm">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                Auth Settings
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="main-container">
+        <!-- Control Card: Course Scraper Form -->
+        <section class="card control-card">
+            <div class="card-header">
+                <h2>Start Scraping Coursera Course</h2>
+                <p>Paste any Coursera course URL to scrape all lecture transcripts, reading notes, and module structure.</p>
+            </div>
+            
+            <form id="scrapeForm" class="scrape-form">
+                <div class="input-group">
+                    <div class="url-input-wrapper">
+                        <svg class="input-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                        <input type="url" id="courseUrlInput" placeholder="https://www.coursera.org/learn/machine-learning" required>
+                    </div>
+                    <button type="submit" id="startScrapeBtn" class="btn btn-primary">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                        Scrape Course
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Live Scraping Terminal Logs -->
+        <section class="card terminal-card">
+            <div class="terminal-header">
+                <div class="terminal-dots">
+                    <span class="dot red"></span>
+                    <span class="dot yellow"></span>
+                    <span class="dot green"></span>
+                </div>
+                <span class="terminal-title">Live Scraper Terminal</span>
+                <button id="clearLogsBtn" class="btn-text">Clear</button>
+            </div>
+            <div id="terminalLogFeed" class="terminal-body">
+                <div class="log-line info">[SYSTEM] Ready. Enter a Coursera course URL above to begin scraping.</div>
+            </div>
+        </section>
+
+        <!-- Main Workspace Tabs: Transcript Explorer & AI Note Studio -->
+        <section class="workspace-section">
+            <div class="tabs-nav">
+                <button class="tab-btn active" data-tab="explorerTab">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    Course Explorer & NotebookLM Export
+                </button>
+                <button class="tab-btn" data-tab="aiNotesTab">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+                    Gemini AI Note Studio
+                </button>
+            </div>
+
+            <!-- TAB 1: Course Explorer & NotebookLM Exporter -->
+            <div id="explorerTab" class="tab-content active">
+                <div class="explorer-grid">
+                    <!-- Left Sidebar: Course Selector & Syllabus Tree -->
+                    <aside class="card sidebar-card">
+                        <div class="sidebar-header">
+                            <h3>Scraped Courses</h3>
+                            <div class="dropdown-with-action">
+                                <select id="courseSelect" class="course-dropdown">
+                                    <option value="">Select a scraped course...</option>
+                                </select>
+                                <button id="deleteCourseBtn" class="btn btn-danger btn-sm hidden" title="Delete selected course">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="notebooklmExportBanner" class="notebooklm-banner hidden">
+                            <div class="banner-info">
+                                <strong>NotebookLM Ready!</strong>
+                                <p>Export organized .txt files for Google NotebookLM.</p>
+                            </div>
+                            <button id="downloadZipBtn" class="btn btn-success btn-sm">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                Download ZIP Package
+                            </button>
+                        </div>
+
+                        <div id="syllabusTree" class="syllabus-tree">
+                            <div class="placeholder-text">Select or scrape a course to view syllabus items.</div>
+                        </div>
+                    </aside>
+
+                    <!-- Right Pane: Transcript & Reading Viewer -->
+                    <main class="card viewer-card">
+                        <div class="viewer-header">
+                            <div>
+                                <h3 id="itemViewerTitle">No Item Selected</h3>
+                                <span id="itemViewerMeta" class="item-meta">Select an item from the syllabus on the left</span>
+                            </div>
+                            <div class="viewer-actions">
+                                <input type="text" id="viewerSearch" placeholder="Search transcript..." class="search-input">
+                            </div>
+                        </div>
+                        <div id="itemViewerContent" class="viewer-content">
+                            <div class="placeholder-text">Click on any video transcript or reading item to preview content.</div>
+                        </div>
+                    </main>
+                </div>
+            </div>
+
+            <!-- TAB 2: Gemini AI Note Studio -->
+            <div id="aiNotesTab" class="tab-content">
+                <div class="card ai-studio-card">
+                    <div class="ai-studio-header">
+                        <div>
+                            <h2>Gemini AI Note Synthesizer</h2>
+                            <p>Transform raw course content into structured Master Study Guides, Flashcards, and NotebookLM Audio Scripts using Google Gemini.</p>
+                        </div>
+                        <div class="api-key-input-wrapper">
+                            <input type="password" id="geminiApiKeyInput" placeholder="Google Gemini API Key (optional if env set)">
+                            <button id="generateNotesBtn" class="btn btn-primary">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/></svg>
+                                Generate All Notes
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Note Artifact Sub-tabs -->
+                    <div class="subtabs-nav">
+                        <button class="subtab-btn active" data-subtab="studyGuidePane">Master Study Guide</button>
+                        <button class="subtab-btn" data-subtab="glossaryPane">Key Terms Glossary</button>
+                        <button class="subtab-btn" data-subtab="flashcardsPane">Quiz & Flashcards</button>
+                        <button class="subtab-btn" data-subtab="audioScriptPane">NotebookLM Audio Script</button>
+                    </div>
+
+                    <div class="subtab-contents">
+                        <div id="studyGuidePane" class="subtab-pane active markdown-body">
+                            <div class="placeholder-text">Select a course and click "Generate All Notes" to create a Master Study Guide.</div>
+                        </div>
+                        <div id="glossaryPane" class="subtab-pane markdown-body">
+                            <div class="placeholder-text">Click "Generate All Notes" to create a Key Concepts Glossary.</div>
+                        </div>
+                        <div id="flashcardsPane" class="subtab-pane markdown-body">
+                            <div class="placeholder-text">Click "Generate All Notes" to create Q&A Flashcards.</div>
+                        </div>
+                        <div id="audioScriptPane" class="subtab-pane markdown-body">
+                            <div class="placeholder-text">Click "Generate All Notes" to create a 2-Host Audio Overview Script.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Auth Settings Modal -->
+    <div id="authModal" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Coursera Authentication Setup</h3>
+                <button id="closeAuthModalBtn" class="close-btn">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>Coursera requires an enrolled account to access transcripts. Choose an authentication method below:</p>
+                
+                <!-- Method 1: CAUTH Cookie -->
+                <div class="auth-option-box">
+                    <h4>Method 1: Paste CAUTH Cookie</h4>
+                    <p class="small-text">Copy your <code>CAUTH</code> cookie value from browser Developer Tools (Application &gt; Cookies &gt; coursera.org).</p>
+                    <div class="form-row">
+                        <input type="text" id="cauthCookieInput" placeholder="Paste CAUTH cookie value (e.g. v1.xyz...)">
+                        <button id="saveCookieBtn" class="btn btn-secondary">Save Cookie</button>
+                    </div>
+                </div>
+
+                <div class="divider"><span>OR</span></div>
+
+                <!-- Method 2: Interactive Browser Login -->
+                <div class="auth-option-box">
+                    <h4>Method 2: Interactive Browser Sign-In</h4>
+                    <p class="small-text">Launches a browser window so you can sign in directly to Coursera. Session will be saved automatically.</p>
+                    <button id="launchInteractiveBtn" class="btn btn-primary btn-full">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                        Launch Coursera Login Window
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
