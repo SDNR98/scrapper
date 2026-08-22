@@ -10,12 +10,13 @@ from backend.formatter import CourseFormatter
 
 
 class CourseraScraper:
-    """Automates Coursera course navigation and extracts transcripts, readings, and course syllabus with rate-limit protection."""
+    """Automates Coursera course navigation and extracts transcripts, readings, and course syllabus with direct API priority."""
 
     def __init__(self, course_url: str, log_callback: Optional[Callable[[str], None]] = None):
         self.course_url = course_url.strip()
         self.log_callback = log_callback
         self.course_slug = self._extract_slug(self.course_url)
+        self.course_id = None
 
     def _extract_slug(self, url: str) -> str:
         """Extracts the course slug from a Coursera URL."""
@@ -31,20 +32,52 @@ class CourseraScraper:
                 await self.log_callback(message)
             else:
                 self.log_callback(message)
-        print(f"[SCRAPER] {message}")
+        try:
+            print(f"[SCRAPER] {message}")
+        except UnicodeEncodeError:
+            safe_msg = message.encode("ascii", errors="replace").decode("ascii")
+            print(f"[SCRAPER] {safe_msg}")
+
+    def _get_auth_cookies(self) -> Dict[str, str]:
+        """Loads auth cookies from storage_state.json if available."""
+        cookies = {}
+        storage_path = AuthManager.get_storage_state_path()
+        if storage_path:
+            try:
+                with open(storage_path, "r", encoding="utf-8") as f:
+                    state = json.load(f)
+                    for c in state.get("cookies", []):
+                        cookies[c["name"]] = c["value"]
+            except Exception:
+                pass
+        return cookies
 
     def _fetch_course_structure_via_api(self) -> Optional[Dict[str, Any]]:
-        """Queries Coursera's official API for 100% complete syllabus, modules, and items with retry handling."""
-        url = f"https://www.coursera.org/api/onDemandCourseMaterials.v2/?q=slug&slug={self.course_slug}&includes=modules,lessons,items"
-        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"}
+        """Queries Coursera's official API for syllabus and course ID."""
+        cookies = self._get_auth_cookies()
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
+        # Fetch Course ID
+        try:
+            info_url = f"https://www.coursera.org/api/onDemandCourses.v1?q=slug&slug={self.course_slug}"
+            r_info = requests.get(info_url, headers=headers, cookies=cookies, timeout=8)
+            if r_info.status_code == 200:
+                elements = r_info.json().get("elements", [])
+                if elements and "id" in elements[0]:
+                    self.course_id = elements[0]["id"]
+        except Exception as e:
+            print(f"[SCRAPER] Course ID fetch error: {e}")
+
+        # Fetch Syllabus & Modules
+        url = f"https://www.coursera.org/api/onDemandCourseMaterials.v2/?q=slug&slug={self.course_slug}&includes=modules,lessons,items"
+        
         for attempt in range(3):
             try:
-                r = requests.get(url, headers=headers, timeout=12)
+                r = requests.get(url, headers=headers, cookies=cookies, timeout=12)
                 if r.status_code == 429 or "too-many-requests" in r.text:
-                    print(f"[SCRAPER] API Rate-limited (429). Retrying in {(attempt + 1) * 5}s...")
+                    print(f"[SCRAPER] API Rate-limited (429). Retrying in {(attempt + 1) * 4}s...")
                     import time
-                    time.sleep((attempt + 1) * 5)
+                    time.sleep((attempt + 1) * 4)
                     continue
 
                 if r.status_code != 200:
@@ -101,18 +134,15 @@ class CourseraScraper:
                         "items": parsed_items
                     })
 
-                # Fetch Course Title
+                # Title
                 course_title = self.course_slug.replace("-", " ").title()
-                try:
-                    info_url = f"https://www.coursera.org/api/onDemandCourses.v1?q=slug&slug={self.course_slug}"
-                    r_info = requests.get(info_url, headers=headers, timeout=5)
-                    if r_info.status_code == 200:
-                        info_data = r_info.json()
-                        elements = info_data.get("elements", [])
+                if self.course_id:
+                    try:
+                        elements = r_info.json().get("elements", [])
                         if elements and "name" in elements[0]:
                             course_title = elements[0]["name"]
-                except Exception:
-                    pass
+                    except Exception:
+                        pass
 
                 return {
                     "slug": self.course_slug,
@@ -125,8 +155,50 @@ class CourseraScraper:
 
         return None
 
+    def _fetch_video_transcript_via_api(self, item_id: str) -> Optional[str]:
+        """Directly fetches video subtitle transcript from Coursera API if item is a video lecture."""
+        if not self.course_id or not item_id:
+            return None
+
+        cookies = self._get_auth_cookies()
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+        v_url = f"https://www.coursera.org/api/onDemandLectureVideos.v1/{self.course_id}~{item_id}?includes=video"
+
+        try:
+            r = requests.get(v_url, headers=headers, cookies=cookies, timeout=8)
+            if r.status_code == 200:
+                data = r.json()
+                linked = data.get("linked", {})
+                videos = linked.get("onDemandVideos.v1", [])
+                if videos:
+                    v0 = videos[0]
+                    sub_txt = v0.get("subtitlesTxt", {})
+                    sub_vtt = v0.get("subtitlesVtt", {})
+                    sub_reg = v0.get("subtitles", {})
+
+                    sub_url = sub_txt.get("en") or sub_vtt.get("en") or sub_reg.get("en")
+                    if not sub_url and sub_txt:
+                        sub_url = list(sub_txt.values())[0]
+                    if not sub_url and sub_vtt:
+                        sub_url = list(sub_vtt.values())[0]
+                    if not sub_url and sub_reg:
+                        sub_url = list(sub_reg.values())[0]
+
+                    if sub_url:
+                        full_sub_url = f"https://www.coursera.org{sub_url}" if sub_url.startswith("/") else sub_url
+                        r_sub = requests.get(full_sub_url, headers=headers, cookies=cookies, timeout=10)
+                        if r_sub.status_code == 200 and r_sub.text:
+                            raw_text = r_sub.text.strip()
+                            if "WEBVTT" in raw_text or "-->" in raw_text:
+                                return CourseFormatter.clean_vtt_transcript(raw_text)
+                            return raw_text
+        except Exception as e:
+            print(f"[SCRAPER] Direct video API error for {item_id}: {e}")
+
+        return None
+
     async def run(self) -> Dict[str, Any]:
-        """Main entrypoint to scrape complete course content with rate limit handling."""
+        """Main entrypoint to scrape complete course content."""
         storage_path = AuthManager.get_storage_state_path()
         if not storage_path:
             await self._log("Warning: No active session cookie found. Scraping in guest mode...")
@@ -142,7 +214,7 @@ class CourseraScraper:
             await self._log("API fetch yielded 0 items. Falling back to Playwright web navigation...")
             course_data = await self._fallback_playwright_discovery(storage_path)
 
-        # 2. Scrape content for each item using Playwright with rate-limit protection
+        # 2. Scrape content for each item
         async with async_playwright() as p:
             browser = await p.chromium.launch(headless=True)
             context_kwargs = {}
@@ -160,11 +232,19 @@ class CourseraScraper:
                         item_title = item["title"]
                         item_type = item["type"]
                         item_url = item["url"]
+                        item_id = item.get("id")
 
                         await self._log(f"[{mod_idx}.{item_idx}] Scraping {item_type.upper()}: {item_title}")
 
-                        # Add a small random delay (1.0 to 2.0s) between items to prevent rate limiting
-                        await asyncio.sleep(random.uniform(1.0, 2.0))
+                        # Priority Step 0: Try Direct Video Subtitle API if video lecture
+                        direct_transcript = self._fetch_video_transcript_via_api(item_id)
+                        if direct_transcript and len(direct_transcript.strip()) > 30:
+                            await self._log(f"   [OK] Extracted {len(direct_transcript)} chars of video transcript directly via API!")
+                            item["content"] = direct_transcript
+                            continue
+
+                        # Add a small random delay (1.0 to 1.8s) between items for reading items
+                        await asyncio.sleep(random.uniform(1.0, 1.8))
 
                         content = await self._scrape_item_content_with_retry(page, item_url, item_type)
                         item["content"] = content
@@ -229,13 +309,33 @@ class CourseraScraper:
                 if response.status == 429 or "too-many-requests" in url:
                     rate_limited = True
 
-                if any(k in url for k in ["subtitleAssetProxy", "subtitle", ".vtt", "fileExtension=txt", "fileExtension=vtt"]):
+                if any(k in url for k in ["subtitleAssetProxy", "subtitle", ".vtt", "fileExtension=txt", "fileExtension=vtt", "onDemandVideos", "onDemandLectureVideos"]):
                     try:
                         text = await response.text()
                         if "too-many-requests" in text:
                             rate_limited = True
                         elif text and len(text.strip()) > 10:
-                            captured_subtitles.append((url, text))
+                            if text.startswith("{") and ("subtitlesTxt" in text or "subtitlesVtt" in text or "onDemandVideos" in text):
+                                try:
+                                    v_data = json.loads(text)
+                                    linked = v_data.get("linked", {})
+                                    videos = linked.get("onDemandVideos.v1", []) or linked.get("onDemandVideos", [])
+                                    if videos:
+                                        sub_txt = videos[0].get("subtitlesTxt", {})
+                                        sub_vtt = videos[0].get("subtitlesVtt", {})
+                                        en_url = sub_txt.get("en") or (list(sub_txt.values())[0] if sub_txt else None)
+                                        if not en_url:
+                                            en_url = sub_vtt.get("en") or (list(sub_vtt.values())[0] if sub_vtt else None)
+                                        
+                                        if en_url:
+                                            full_sub_url = f"https://www.coursera.org{en_url}" if en_url.startswith("/") else en_url
+                                            r_sub = requests.get(full_sub_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
+                                            if r_sub.status_code == 200 and r_sub.text:
+                                                captured_subtitles.append((full_sub_url, r_sub.text))
+                                except Exception:
+                                    pass
+                            else:
+                                captured_subtitles.append((url, text))
                     except Exception:
                         pass
 
@@ -244,7 +344,6 @@ class CourseraScraper:
             try:
                 await page.goto(item_url, wait_until="domcontentloaded")
                 
-                # Wait explicitly for content containers to finish loading in SPA
                 try:
                     await page.wait_for_selector(
                         "[data-testid='cml-viewer'], .rc-Cml, .rc-ReadingItem, article, [data-testid='transcript-text'], .rc-TranscriptLine, button:has-text('Transcript')",
@@ -264,11 +363,9 @@ class CourseraScraper:
                     await asyncio.sleep((attempt + 1) * 8)
                     continue
 
-                # Check if login modal or sign-in page is present
                 if "Log in or create account" in body_text and "Sign up with your organization" in body_text:
                     return "(Coursera login required to access item content. Please use 'Auth Settings' in top header to log in.)"
 
-                # 1. Try Subtitle Proxy Network Interception (Video Transcripts)
                 for sub_url, sub_text in captured_subtitles:
                     if "fileExtension=txt" in sub_url or not ("WEBVTT" in sub_text or "-->" in sub_text):
                         if len(sub_text.strip()) > 20 and "loading..." not in sub_text.lower():
@@ -278,7 +375,6 @@ class CourseraScraper:
                         if cleaned and "loading..." not in cleaned.lower():
                             return cleaned
 
-                # 2. Try Clicking Transcript Button
                 try:
                     btn = page.locator("button:has-text('Transcript'), [data-testid='transcript-tab'], .rc-Transcript")
                     if await btn.count() > 0:
@@ -287,7 +383,6 @@ class CourseraScraper:
                 except Exception:
                     pass
 
-                # Check captured subtitles again
                 for sub_url, sub_text in captured_subtitles:
                     if "fileExtension=txt" in sub_url or not ("WEBVTT" in sub_text or "-->" in sub_text):
                         if len(sub_text.strip()) > 20 and "loading..." not in sub_text.lower():
@@ -297,7 +392,6 @@ class CourseraScraper:
                         if cleaned and "loading..." not in cleaned.lower():
                             return cleaned
 
-                # 3. Try DOM Transcript Text
                 transcript_selectors = [
                     "[data-testid='transcript-text']",
                     ".rc-TranscriptLine",
@@ -314,7 +408,6 @@ class CourseraScraper:
                         if full_text and "too-many-requests" not in full_text and "loading..." not in full_text.lower():
                             return full_text
 
-                # 4. Try Reading Article HTML Content
                 reading_selectors = [
                     "[data-testid='cml-viewer']",
                     ".rc-Cml",
@@ -330,7 +423,6 @@ class CourseraScraper:
                         if cleaned_read.strip() and "too-many-requests" not in cleaned_read and cleaned_read.strip().lower() != "## loading...":
                             return cleaned_read
 
-                # 5. Generic Body Text
                 if body_text and len(body_text.strip()) > 50 and "too-many-requests" not in body_text:
                     cleaned_body = CourseFormatter.html_to_markdown(body_text)
                     if len(cleaned_body.strip()) > 30 and "loading..." not in cleaned_body.lower():
